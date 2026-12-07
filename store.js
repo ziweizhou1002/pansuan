@@ -273,7 +273,7 @@
       base.cardPrefs = {
         theme: theme,
         showCost: cp.showCost !== false,
-        siteUrl: safeStr(cp.siteUrl, 'ziweizhou1002.github.io/pansuan', 40)
+        siteUrl: safeStr(cp.siteUrl, 'ziweizhou1002.github.io/pansuan', 60)
       };
     }
 
@@ -501,6 +501,91 @@
     return calcTotalsForMeals(state.meals);
   }
 
+  function fmtScaledNum(num) {
+    var r = round1(num);
+    return Number.isInteger(r) ? String(r) : String(r);
+  }
+
+  function formatScaledUnit(unitText, qty) {
+    var raw = String(unitText || '');
+    var q = Number(qty);
+    if (!raw || !isFinite(q) || q === 1 || q <= 0) return raw;
+
+    var changed = false;
+    var out = raw.replace(/^(\d+(?:\.\d+)?)/, function (_, n) {
+      changed = true;
+      return fmtScaledNum(Number(n) * q);
+    });
+    out = out.replace(/(\d+(?:\.\d+)?)(\s*(?:kg|ml|mL|g|克|毫升))/g, function (_, n, unit) {
+      changed = true;
+      return fmtScaledNum(Number(n) * q) + unit;
+    });
+    if (!changed) {
+      return raw + ' ×' + fmtScaledNum(q);
+    }
+    return out;
+  }
+
+  var PROTEIN_SUPPLY_ITEMS = [
+    { id: 'egg1', label: '1 个鸡蛋', protein: 6.5, group: 'egg', kcal: 70 },
+    { id: 'milk1', label: '1 杯牛奶', protein: 8, group: 'milk', kcal: 120 },
+    { id: 'whey_half', label: '半勺蛋白粉', protein: 12, group: 'whey', kcal: 60 },
+    { id: 'egg2', label: '2 个鸡蛋', protein: 13, group: 'egg', kcal: 140 },
+    { id: 'chicken1', label: '1 袋 100g 即食鸡胸肉', protein: 22, group: 'chicken', kcal: 120 },
+    { id: 'whey1', label: '1 勺蛋白粉', protein: 25, group: 'whey', kcal: 120 }
+  ];
+
+  function buildSupplyCandidates() {
+    var list = [];
+    for (var i = 0; i < PROTEIN_SUPPLY_ITEMS.length; i++) {
+      var s = PROTEIN_SUPPLY_ITEMS[i];
+      list.push({
+        label: s.label,
+        protein: s.protein,
+        kcal: s.kcal,
+        count: 1,
+        primaryGroup: s.group
+      });
+    }
+    for (var a = 0; a < PROTEIN_SUPPLY_ITEMS.length; a++) {
+      for (var b = a + 1; b < PROTEIN_SUPPLY_ITEMS.length; b++) {
+        var first = PROTEIN_SUPPLY_ITEMS[a];
+        var second = PROTEIN_SUPPLY_ITEMS[b];
+        if (first.group === second.group) continue;
+        var hi = first.protein >= second.protein ? first : second;
+        var lo = first.protein >= second.protein ? second : first;
+        list.push({
+          label: hi.label + ' + ' + lo.label,
+          protein: round1(hi.protein + lo.protein),
+          kcal: hi.kcal + lo.kcal,
+          count: 2,
+          primaryGroup: hi.group
+        });
+      }
+    }
+    list.push({
+      label: '2 袋 100g 即食鸡胸肉',
+      protein: 44,
+      kcal: 240,
+      count: 2,
+      primaryGroup: 'chicken'
+    });
+    list.push({
+      label: '2 勺蛋白粉',
+      protein: 50,
+      kcal: 240,
+      count: 2,
+      primaryGroup: 'whey'
+    });
+    return list;
+  }
+
+  var SUPPLY_CANDIDATES = buildSupplyCandidates();
+
+  function formatSupplyOpt(cand) {
+    return cand.label + '（约 ' + fmtScaledNum(cand.protein) + 'g）';
+  }
+
   function getProteinAdvice(totals, profile) {
     var protTarget = clampNum(profile && profile.proteinTarget, 30, 300, 125);
     var kcalTarget = clampNum(profile && profile.kcalTarget, 1000, 5000, 1750);
@@ -524,18 +609,79 @@
       };
     }
 
-    var suggestion = '';
-    if (proteinGap <= 7) {
-      suggestion = '补 1 个水煮蛋或卤蛋（约 6.5g 蛋白）';
-    } else if (proteinGap <= 13) {
-      suggestion = '补 2 个鸡蛋（约 13g），或半勺蛋白粉（约 12g）';
-    } else if (proteinGap <= 24) {
-      suggestion = '补 1 勺乳清蛋白粉（约 24g），或 1 袋 100g 即食鸡胸肉（约 23g）';
-    } else if (proteinGap <= 37) {
-      suggestion = '补 1 勺蛋白粉 + 2 个鸡蛋（约 37g），或 1 份酱牛肉 + 1 个蛋';
-    } else {
-      var extraScoops = Math.max(1, Math.ceil((proteinGap - 23) / 24));
-      suggestion = '补 1 大份鸡丝/白切鸡，或 1 袋即食鸡胸肉 + ' + extraScoops + ' 勺蛋白粉';
+    if (proteinGap <= 3) {
+      var nearHint = kcalLeft >= 0
+        ? '；热量还余 ' + kcalLeft + ' kcal'
+        : '；热量已超 ' + Math.abs(kcalLeft) + ' kcal';
+      return {
+        status: 'done',
+        text: '蛋白基本达标（仅差 ' + fmtScaledNum(proteinGap) + 'g），无需额外补给' + nearHint
+      };
+    }
+
+    function scoreCand(c) {
+      var diff = c.protein - proteinGap;
+      var overPenalty = diff > 5 ? diff * 2.5 : Math.abs(diff);
+      var countPenalty = (c.count - 1) * 1.2;
+      var surplusBias = diff > 0 ? 0.1 : 0;
+      var kcalBias = kcalLeft < 120 ? (c.kcal / 1000) : 0;
+      return overPenalty + countPenalty + surplusBias + kcalBias;
+    }
+
+    var pool = [];
+    if (proteinGap >= 20 && proteinGap <= 30) {
+      pool = SUPPLY_CANDIDATES.filter(function (c) {
+        var diff = c.protein - proteinGap;
+        return c.count === 1 && diff >= -3 && diff <= 5;
+      });
+      if (pool.length === 0) {
+        pool = SUPPLY_CANDIDATES.filter(function (c) {
+          var diff = c.protein - proteinGap;
+          return c.count === 1 && diff >= -5 && diff <= 5;
+        });
+      }
+    }
+
+    if (pool.length === 0) {
+      pool = SUPPLY_CANDIDATES.filter(function (c) {
+        var diff = c.protein - proteinGap;
+        return diff >= -3 && diff <= 5;
+      });
+    }
+
+    var usedFallback = false;
+    if (pool.length === 0) {
+      usedFallback = true;
+      pool = SUPPLY_CANDIDATES.slice();
+    }
+
+    pool.sort(function (a, b) {
+      return scoreCand(a) - scoreCand(b);
+    });
+
+    var best = pool[0];
+    var alt = null;
+    if (!usedFallback) {
+      for (var i = 1; i < pool.length; i++) {
+        var cand = pool[i];
+        var candDiff = cand.protein - proteinGap;
+        var diffWindowOk = (proteinGap >= 20 && proteinGap <= 30)
+          ? (cand.count === 1 && candDiff >= -5 && candDiff <= 5)
+          : (candDiff >= -3 && candDiff <= 5);
+        if (!diffWindowOk) continue;
+        if (Math.abs(cand.protein - proteinGap) - Math.abs(best.protein - proteinGap) <= 2.5) {
+          if (!alt) alt = cand;
+          if (cand.primaryGroup !== best.primaryGroup) {
+            alt = cand;
+            break;
+          }
+        }
+      }
+    }
+
+    var suggestion = '补 ' + formatSupplyOpt(best) + (alt ? '，或 ' + formatSupplyOpt(alt) : '');
+    if (best.protein < proteinGap - 5) {
+      suggestion += '（剩余缺口建议下一餐正餐补齐）';
     }
 
     var kcalHint = kcalLeft >= 120
@@ -546,7 +692,7 @@
 
     return {
       status: 'gap',
-      text: '蛋白还差 ' + Math.round(proteinGap) + 'g：' + suggestion + kcalHint
+      text: '蛋白还差 ' + fmtScaledNum(proteinGap) + 'g：' + suggestion + kcalHint
     };
   }
 
@@ -792,7 +938,7 @@
     state.cardPrefs = {
       theme: merged.theme === 'oat' || merged.theme === 'ink' ? merged.theme : 'paper',
       showCost: merged.showCost !== false,
-      siteUrl: safeStr(merged.siteUrl, 'ziweizhou1002.github.io/pansuan', 40)
+      siteUrl: safeStr(merged.siteUrl, 'ziweizhou1002.github.io/pansuan', 60)
     };
     saveState();
   }
@@ -1023,38 +1169,38 @@
     var demoTemplates = [
       {
         breakfast: [{ dishId: 'boiled-egg', qty: 2, rinsed: false }, { dishId: 'unsweetened-soy', qty: 1, rinsed: false }, { dishId: 'corn', qty: 1, rinsed: false }],
-        lunch: [{ dishId: 'purple-rice', qty: 1, rinsed: false }, { dishId: 'chicken-breast', qty: 1, rinsed: true }, { dishId: 'stir-fried-greens', qty: 1, rinsed: true }],
-        dinner: [{ dishId: 'sweet-potato', qty: 1, rinsed: false }, { dishId: 'basa-fish', qty: 1, rinsed: true }, { dishId: 'broccoli', qty: 1, rinsed: true }],
+        lunch: [{ dishId: 'purple-rice', qty: 1, rinsed: false }, { dishId: 'chicken-breast', qty: 1, rinsed: false }, { dishId: 'stir-fried-greens', qty: 1, rinsed: true }],
+        dinner: [{ dishId: 'sweet-potato', qty: 1, rinsed: false }, { dishId: 'basa-fish', qty: 1, rinsed: false }, { dishId: 'broccoli', qty: 1, rinsed: true }],
         snack: [{ dishId: 'whey-protein', qty: 1, rinsed: false }]
       },
       {
         breakfast: [{ dishId: 'whole-wheat-bread', qty: 2, rinsed: false }, { dishId: 'skim-milk', qty: 1, rinsed: false }, { dishId: 'braised-egg', qty: 1, rinsed: false }],
-        lunch: [{ dishId: 'purple-rice', qty: 1, rinsed: false }, { dishId: 'poached-chicken', qty: 1, rinsed: true }, { dishId: 'broccoli', qty: 1, rinsed: true }, { dishId: 'braised-tofu', qty: 1, rinsed: false }],
-        dinner: [{ dishId: 'potato', qty: 1, rinsed: false }, { dishId: 'spiced-beef', qty: 1, rinsed: false }, { dishId: 'cucumber-fungus', qty: 1, rinsed: true }],
+        lunch: [{ dishId: 'purple-rice', qty: 1, rinsed: false }, { dishId: 'poached-chicken', qty: 1, rinsed: false }, { dishId: 'broccoli', qty: 1, rinsed: true }, { dishId: 'braised-tofu', qty: 1, rinsed: false }],
+        dinner: [{ dishId: 'potato', qty: 1, rinsed: false }, { dishId: 'spiced-beef', qty: 1, rinsed: false }, { dishId: 'cucumber-fungus', qty: 1, rinsed: false }],
         snack: [{ dishId: 'instant-chicken', qty: 1, rinsed: false }]
       },
       {
         breakfast: [{ dishId: 'meat-bun', qty: 1, rinsed: false }, { dishId: 'unsweetened-soy', qty: 1, rinsed: false }, { dishId: 'boiled-egg', qty: 1, rinsed: false }],
         lunch: [{ dishId: 'white-rice', qty: 1, rinsed: false }, { dishId: 'kung-pao-chicken', qty: 1, rinsed: true }, { dishId: 'tomato-egg', qty: 1, rinsed: true }],
-        dinner: [{ dishId: 'corn', qty: 1, rinsed: false }, { dishId: 'steamed-fish', qty: 1, rinsed: true }, { dishId: 'spinach-carrot', qty: 1, rinsed: true }],
+        dinner: [{ dishId: 'corn', qty: 1, rinsed: false }, { dishId: 'steamed-fish', qty: 1, rinsed: false }, { dishId: 'spinach-carrot', qty: 1, rinsed: true }],
         snack: [{ dishId: 'whey-protein', qty: 1, rinsed: false }]
       },
       {
         breakfast: [{ dishId: 'boiled-egg', qty: 2, rinsed: false }, { dishId: 'whole-milk', qty: 1, rinsed: false }],
-        lunch: [{ dishId: 'purple-rice', qty: 1, rinsed: false }, { dishId: 'chicken-breast', qty: 1, rinsed: true }, { dishId: 'basa-fish', qty: 1, rinsed: true }, { dishId: 'braised-egg', qty: 2, rinsed: false }, { dishId: 'stir-fried-greens', qty: 1, rinsed: true }],
+        lunch: [{ dishId: 'purple-rice', qty: 1, rinsed: false }, { dishId: 'chicken-breast', qty: 1, rinsed: false }, { dishId: 'basa-fish', qty: 1, rinsed: false }, { dishId: 'braised-egg', qty: 2, rinsed: false }, { dishId: 'stir-fried-greens', qty: 1, rinsed: true }],
         dinner: [{ dishId: 'sweet-potato', qty: 1, rinsed: false }, { dishId: 'boiled-shrimp', qty: 1, rinsed: false }, { dishId: 'broccoli', qty: 1, rinsed: true }],
         snack: []
       },
       {
         breakfast: [{ dishId: 'egg-pancake', qty: 1, rinsed: false }, { dishId: 'unsweetened-soy', qty: 1, rinsed: false }],
         lunch: [{ dishId: 'white-rice', qty: 1, rinsed: false }, { dishId: 'pork-pepper', qty: 1, rinsed: true }, { dishId: 'stir-fried-greens', qty: 1, rinsed: true }],
-        dinner: [{ dishId: 'malatang-clear', qty: 1, rinsed: true }],
+        dinner: [{ dishId: 'malatang-clear', qty: 1, rinsed: false }],
         snack: [{ dishId: 'whey-protein', qty: 1, rinsed: false }]
       },
       {
         breakfast: [{ dishId: 'steamed-egg', qty: 1, rinsed: false }, { dishId: 'corn', qty: 1, rinsed: false }, { dishId: 'skim-milk', qty: 1, rinsed: false }],
         lunch: [{ dishId: 'purple-rice', qty: 1, rinsed: false }, { dishId: 'chicken-leg-skinless', qty: 1, rinsed: false }, { dishId: 'broccoli', qty: 1, rinsed: true }, { dishId: 'braised-tofu', qty: 1, rinsed: false }],
-        dinner: [{ dishId: 'potato', qty: 1, rinsed: false }, { dishId: 'spiced-beef', qty: 1, rinsed: false }, { dishId: 'cucumber-fungus', qty: 1, rinsed: true }],
+        dinner: [{ dishId: 'potato', qty: 1, rinsed: false }, { dishId: 'spiced-beef', qty: 1, rinsed: false }, { dishId: 'cucumber-fungus', qty: 1, rinsed: false }],
         snack: [{ dishId: 'unsweetened-yogurt', qty: 1, rinsed: false }, { dishId: 'whey-protein', qty: 1, rinsed: false }]
       }
     ];
@@ -1161,6 +1307,7 @@
     getActiveDate: getActiveDate,
     setActiveDate: setActiveDate,
     getDisplayDayCount: getDisplayDayCount,
+    formatScaledUnit: formatScaledUnit,
     getAllDishes: getAllDishes,
     getDishById: getDishById,
     getDishPrice: getDishPrice,

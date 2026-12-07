@@ -437,13 +437,41 @@
       ctx.stroke();
 
       ctx.fillStyle = theme.muted;
-      ctx.font = '400 28px ' + SANS_STACK;
-      ctx.textAlign = 'left';
-      ctx.fillText('盘算 PANSUAN  ·  小红书搜「盘算」', PAD, 1582);
+      var brandFooterText = '盘算 PANSUAN  ·  小红书搜「盘算」';
+      ctx.font = '400 26px ' + SANS_STACK;
+      var brandW = ctx.measureText(brandFooterText).width;
 
-      ctx.textAlign = 'right';
       var rawSite = (prefs.siteUrl || 'ziweizhou1002.github.io/pansuan').trim();
-      ctx.fillText(truncateText(ctx, rawSite, 420), W - PAD, 1582);
+      var availSiteW = CW - brandW - 36;
+      var siteFontSize = 26;
+      while (siteFontSize > 18) {
+        ctx.font = '400 ' + siteFontSize + 'px ' + SANS_STACK;
+        if (ctx.measureText(rawSite).width <= availSiteW) break;
+        siteFontSize -= 1;
+      }
+
+      ctx.font = '400 ' + siteFontSize + 'px ' + SANS_STACK;
+      if (ctx.measureText(rawSite).width <= availSiteW) {
+        ctx.font = '400 26px ' + SANS_STACK;
+        ctx.textAlign = 'left';
+        ctx.fillText(brandFooterText, PAD, 1582);
+
+        ctx.font = '400 ' + siteFontSize + 'px ' + SANS_STACK;
+        ctx.textAlign = 'right';
+        ctx.fillText(rawSite, W - PAD, 1582);
+      } else {
+        ctx.font = '400 24px ' + SANS_STACK;
+        ctx.textAlign = 'left';
+        ctx.fillText(brandFooterText, PAD, 1564);
+
+        var line2Size = 24;
+        while (line2Size > 14) {
+          ctx.font = '400 ' + line2Size + 'px ' + SANS_STACK;
+          if (ctx.measureText(rawSite).width <= CW) break;
+          line2Size -= 1;
+        }
+        ctx.fillText(rawSite, PAD, 1600);
+      }
 
       return canvas.toDataURL('image/png');
     });

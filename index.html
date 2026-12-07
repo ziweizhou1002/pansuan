@@ -98,8 +98,8 @@
         <div class="empty-tray-title" id="emptyTrayTitle">今天还没夹菜</div>
         <p class="empty-tray-desc" id="emptyTrayDesc">直接点选下方菜品，或一键套用已有搭配</p>
         <div class="empty-tray-actions">
-          <button type="button" class="ghost-btn" id="reuseLastBtn" hidden>复用上次配餐</button>
-          <button type="button" class="ghost-btn" id="loadPresetBtn">载入参考餐（88g 蛋白主力餐）</button>
+          <button type="button" class="ghost-btn" id="reuseLastBtn" hidden>复用上次整天配餐</button>
+          <button type="button" class="ghost-btn" id="loadPresetBtn">载入整天参考餐（88g 蛋白主力餐）</button>
         </div>
       </section>
 
@@ -129,7 +129,7 @@
       <div class="tray-bar">
         <button type="button" class="tray-summary-btn" id="openTrayBtn">
           <span class="tray-summary-main" id="traySummaryMain">0 道 · 0 kcal</span>
-          <span class="tray-summary-sub" id="traySummarySub">点击查看托盘与常用餐</span>
+          <span class="tray-summary-sub" id="traySummarySub">点击查看托盘与常用整天搭配</span>
         </button>
         <div class="tray-actions">
           <button type="button" class="secondary-btn" id="openAddDishBtn">+ 加菜</button>
@@ -194,6 +194,8 @@
         <input type="number" id="dayCountInput" class="text-input" min="1" max="999" step="1">
       </div>
 
+      <div class="form-error" id="targetFormError" role="alert" hidden></div>
+
       <button type="button" class="primary-btn full-btn" id="saveTargetBtn">保存目标</button>
     </div>
   </section>
@@ -202,7 +204,7 @@
   <section class="bottom-sheet" id="traySheet" role="dialog" aria-modal="true" aria-labelledby="traySheetTitle" hidden>
     <div class="sheet-handle"></div>
     <div class="sheet-header">
-      <h2 class="sheet-title" id="traySheetTitle">今日托盘与常用餐</h2>
+      <h2 class="sheet-title" id="traySheetTitle">今日托盘与常用整天搭配</h2>
       <button type="button" class="sheet-close" data-close-sheet="traySheet">关闭</button>
     </div>
     <div class="sheet-body">
@@ -212,17 +214,17 @@
 
       <div class="tray-sheet-tools">
         <div class="save-tpl-row">
-          <input type="text" id="templateNameInput" class="text-input" placeholder="给当前搭配起个名，如 减脂周常">
-          <button type="button" class="secondary-btn" id="saveTemplateBtn">存为常用</button>
+          <input type="text" id="templateNameInput" class="text-input" placeholder="给整天搭配起个名，如 减脂周常">
+          <button type="button" class="secondary-btn" id="saveTemplateBtn">存为整天搭配</button>
         </div>
         <div class="tray-danger-row">
-          <button type="button" class="ghost-btn" id="reuseFromSheetBtn">复用上次配餐</button>
+          <button type="button" class="ghost-btn" id="reuseFromSheetBtn">复用上次整天配餐</button>
           <button type="button" class="ghost-danger-btn" id="clearTodayBtn">清空今日记录</button>
         </div>
       </div>
 
       <div class="templates-block">
-        <div class="section-subhead">常用搭配与模板</div>
+        <div class="section-subhead">常用整天搭配与模板</div>
         <div id="templatesList" class="templates-list"></div>
       </div>
     </div>
@@ -280,7 +282,7 @@
       </div>
 
       <label class="checkbox-row">
-        <input type="checkbox" id="customOilyInput" checked>
+        <input type="checkbox" id="customOilyInput">
         <span>含炒制油脂（选中后支持“过水控油”开关）</span>
       </label>
 
@@ -320,6 +322,17 @@
       </div>
 
       <button type="button" class="primary-btn full-btn" id="downloadCardBtn">下载高清原图 (1242×1656)</button>
+    </div>
+  </section>
+
+  <!-- Full-day overwrite confirmation modal -->
+  <div class="confirm-backdrop" id="confirmBackdrop" hidden></div>
+  <section class="confirm-modal" id="overwriteConfirmModal" role="alertdialog" aria-modal="true" aria-labelledby="overwriteConfirmTitle" hidden>
+    <h3 class="confirm-title" id="overwriteConfirmTitle">确认覆盖整天记录？</h3>
+    <div class="confirm-summary-box" id="overwriteSummaryBody"></div>
+    <div class="confirm-actions">
+      <button type="button" class="secondary-btn" id="cancelOverwriteBtn">取消</button>
+      <button type="button" class="danger-btn" id="confirmOverwriteBtn">确认覆盖</button>
     </div>
   </section>
 </body>

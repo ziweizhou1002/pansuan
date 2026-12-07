@@ -24,11 +24,11 @@
       name: '紫米饭',
       category: 'staple',
       meals: ['lunch', 'dinner'],
-      unit: '1份·约180g熟',
-      kcal: 250,
-      protein: 6.5,
-      carbs: 54,
-      fat: 1.8,
+      unit: '1小碗·约180g熟',
+      kcal: 210,
+      protein: 4.5,
+      carbs: 44.5,
+      fat: 1.5,
       oily: false,
       price: 1.5,
       tag: 'rec',
@@ -101,8 +101,8 @@
       meals: ['lunch', 'dinner'],
       unit: '1份·约120g',
       kcal: 95,
-      protein: 2.4,
-      carbs: 21,
+      protein: 2,
+      carbs: 21.2,
       fat: 0.2,
       oily: false,
       price: 2,
@@ -119,8 +119,7 @@
       protein: 10,
       carbs: 70,
       fat: 4.5,
-      oily: true,
-      rinseFat: 1.5,
+      oily: false,
       price: 6,
       tag: 'neutral',
       note: '尽量少喝汤底表面飘油'
@@ -207,16 +206,15 @@
       name: '鸡胸肉/鸡丝',
       category: 'protein',
       meals: ['lunch', 'dinner'],
-      unit: '1大份·约185g熟',
-      kcal: 275,
-      protein: 52,
+      unit: '1份·约185g熟',
+      kcal: 285,
+      protein: 54,
       carbs: 1,
-      fat: 6.5,
-      oily: true,
-      rinseFat: 2.0,
+      fat: 7.2,
+      oily: false,
       price: 7,
       tag: 'rec',
-      note: '按大份185g熟算；普通小份约120g可选0.5份，炒制建议过水'
+      note: '按185g熟重算；普通小份约120g可选0.5份，高蛋白主力菜'
     },
     {
       id: 'basa-fish',
@@ -224,15 +222,14 @@
       category: 'protein',
       meals: ['lunch', 'dinner'],
       unit: '1份·约75g熟',
-      kcal: 85,
+      kcal: 70,
       protein: 12,
       carbs: 0.5,
-      fat: 3.5,
-      oily: true,
-      rinseFat: 1.2,
+      fat: 2.2,
+      oily: false,
       price: 5,
       tag: 'rec',
-      note: '低脂好消化，红油/酱烧做法建议过水'
+      note: '默认按75g熟重算，低脂好消化'
     },
     {
       id: 'boiled-egg',
@@ -255,10 +252,10 @@
       category: 'protein',
       meals: ['breakfast', 'lunch', 'dinner', 'snack'],
       unit: '1个·约55g',
-      kcal: 78,
+      kcal: 70,
       protein: 6.5,
-      carbs: 1,
-      fat: 5.2,
+      carbs: 0.8,
+      fat: 4.5,
       oily: false,
       price: 1.5,
       tag: 'rec',
@@ -289,8 +286,7 @@
       protein: 25,
       carbs: 1,
       fat: 6.5,
-      oily: true,
-      rinseFat: 1.5,
+      oily: false,
       price: 7,
       tag: 'rec',
       note: '蘸料或淋油多时可适当过水控油'
@@ -305,8 +301,7 @@
       protein: 22,
       carbs: 1,
       fat: 6,
-      oily: true,
-      rinseFat: 1.5,
+      oily: false,
       price: 7,
       tag: 'rec',
       note: '高蛋白低脂，少蘸盘底明油'
@@ -443,13 +438,13 @@
       name: '蒜蓉/清炒西兰花',
       category: 'veg',
       meals: ['lunch', 'dinner'],
-      unit: '1勺·约120g',
-      kcal: 75,
-      protein: 3.6,
-      carbs: 6,
-      fat: 4,
+      unit: '1勺·约100g',
+      kcal: 40,
+      protein: 3,
+      carbs: 4.5,
+      fat: 1.1,
       oily: true,
-      rinseFat: 2.0,
+      rinseFat: 0.6,
       price: 3,
       tag: 'rec',
       note: '花蕾吸油，打来偏油时建议涮一下'
@@ -464,11 +459,10 @@
       protein: 1.5,
       carbs: 5,
       fat: 3,
-      oily: true,
-      rinseFat: 1.2,
+      oily: false,
       price: 2.5,
       tag: 'rec',
-      note: '清爽低卡，拌红油或香油较多时可抖净'
+      note: '清爽低卡，凉拌少放红油或香油即可'
     },
     {
       id: 'spinach-carrot',
@@ -575,8 +569,7 @@
       protein: 18,
       carbs: 55,
       fat: 15,
-      oily: true,
-      rinseFat: 3.5,
+      oily: false,
       price: 13,
       tag: 'warn',
       note: '避开淀粉丸子与厚麻酱，优先蔬菜豆制品'
@@ -732,7 +725,7 @@
       protein: 2.5,
       carbs: 5.5,
       fat: 4.5,
-      oily: true,
+      oily: false,
       price: 2.5,
       tag: 'rec'
     },
@@ -758,7 +751,7 @@
       protein: 24,
       carbs: 1.5,
       fat: 6.5,
-      oily: true,
+      oily: false,
       price: 7,
       tag: 'rec'
     },
@@ -794,15 +787,15 @@
     {
       id: 'preset-main-cut',
       name: '食堂主力减脂餐（88g 蛋白参考）',
-      desc: '紫米饭 + 大份鸡丝 + 巴沙鱼 + 2卤蛋 + 清炒青菜 + 土豆',
+      desc: '紫米饭 + 鸡胸肉/鸡丝 + 巴沙鱼 + 2卤蛋 + 西兰花 + 土豆',
       meals: {
         breakfast: [],
         lunch: [
           { dishId: 'purple-rice', qty: 1, rinsed: false },
-          { dishId: 'chicken-breast', qty: 1, rinsed: true },
-          { dishId: 'basa-fish', qty: 1, rinsed: true },
+          { dishId: 'chicken-breast', qty: 1, rinsed: false },
+          { dishId: 'basa-fish', qty: 1, rinsed: false },
           { dishId: 'braised-egg', qty: 2, rinsed: false },
-          { dishId: 'stir-fried-greens', qty: 1, rinsed: true },
+          { dishId: 'broccoli', qty: 1, rinsed: false },
           { dishId: 'potato', qty: 1, rinsed: false }
         ],
         dinner: [],
@@ -821,13 +814,13 @@
         ],
         lunch: [
           { dishId: 'purple-rice', qty: 1, rinsed: false },
-          { dishId: 'poached-chicken', qty: 1, rinsed: true },
+          { dishId: 'poached-chicken', qty: 1, rinsed: false },
           { dishId: 'broccoli', qty: 1, rinsed: true }
         ],
         dinner: [
           { dishId: 'sweet-potato', qty: 1, rinsed: false },
           { dishId: 'spiced-beef', qty: 1, rinsed: false },
-          { dishId: 'cucumber-fungus', qty: 1, rinsed: true }
+          { dishId: 'cucumber-fungus', qty: 1, rinsed: false }
         ],
         snack: [
           { dishId: 'whey-protein', qty: 1, rinsed: false }

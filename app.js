@@ -36,13 +36,25 @@
   var clearArmTimer = null;
   var delTplTimer = null;
   var cardRenderSeq = 0;
+  var pendingOverwriteAction = null;
 
   function el(id) {
     return global.document.getElementById(id);
   }
 
+  function scrollToTop() {
+    if (global.scrollTo) {
+      global.scrollTo({ top: 0, behavior: 'auto' });
+    }
+  }
+
   function formatNum(n) {
     return Math.round(n).toLocaleString('en-US');
+  }
+
+  function formatMacro(val) {
+    var r = Math.round(Number(val) * 10) / 10;
+    return Number.isInteger(r) ? String(r) : r.toFixed(1);
   }
 
   function formatPrice(p) {
@@ -143,8 +155,8 @@
     // Bottom tray bar
     el('traySummaryMain').textContent = totals.count + ' 道 · ' + formatNum(totals.kcal) + ' kcal · ¥' + formatPrice(totals.cost);
     el('traySummarySub').textContent = totals.count > 0
-      ? '蛋白 ' + Math.round(totals.protein) + 'g · 点击看托盘 / 存常用'
-      : '点击查看常用搭配模板';
+      ? '蛋白 ' + formatMacro(totals.protein) + 'g · 脂肪 ' + formatMacro(totals.fat) + 'g · 点看托盘'
+      : '点击查看常用整天搭配';
   }
 
   function getMealLabel(mealId) {
@@ -233,7 +245,8 @@
 
       var displayKcal = selected ? stats.kcal : dish.kcal;
       var displayProt = selected ? stats.protein : dish.protein;
-      var displayPrice = selected ? stats.unitPrice : STORE.getDishPrice(dish);
+      var displayUnit = selected ? STORE.formatScaledUnit(dish.unit, entry.qty) : dish.unit;
+      var displayUnitPrice = selected ? stats.unitPrice : STORE.getDishPrice(dish);
       var isEditingPrice = ui.editingPriceDishId === dish.id;
 
       var safeDishId = escapeHtml(dish.id);
@@ -255,13 +268,17 @@
             '<button type="button" class="step-btn step-add-only" data-step="1" data-dish="' + safeDishId + '" aria-label="添加' + escapeHtml(dish.name) + '">+</button>' +
           '</div>';
 
+      var totalPricePrefix = selected
+        ? '<span class="meta-strong">总价 ¥' + formatPrice(stats.cost) + '</span><span>·</span>'
+        : '';
+
       var metaPriceHtml = isEditingPrice
         ? '<span class="price-edit-wrap">' +
-            '<span>¥</span>' +
-            '<input type="number" class="inline-price-input" data-dish-price-input="' + safeDishId + '" value="' + formatPrice(displayPrice) + '" min="0" max="500" step="0.5">' +
+            '<span>单价 ¥</span>' +
+            '<input type="number" class="inline-price-input" data-dish-price-input="' + safeDishId + '" value="' + formatPrice(displayUnitPrice) + '" min="0" max="500" step="0.5">' +
             '<button type="button" class="price-ok-btn" data-dish-price-ok="' + safeDishId + '">确定</button>' +
           '</span>'
-        : '<button type="button" class="inline-price-btn" data-edit-dish-price="' + safeDishId + '">¥' + formatPrice(displayPrice) + ' 改价</button>';
+        : '<button type="button" class="inline-price-btn" data-edit-dish-price="' + safeDishId + '">单价 ¥' + formatPrice(displayUnitPrice) + ' 改价</button>';
 
       var expandedHtml = '';
       if (selected && dish.oily) {
@@ -270,12 +287,12 @@
             '<button type="button" class="rinse-toggle' + (stats.rinsedApplied ? ' is-on' : '') + '" data-rinse-entry="' + escapeHtml(entry.id) + '">' +
               '<span class="rinse-check">' + (stats.rinsedApplied ? '✓' : '') + '</span>' +
               '<span>过水控油</span>' +
-              (stats.rinsedApplied ? '<span class="rinse-save">-' + stats.kcalSaved + ' kcal</span>' : '') +
+              (stats.rinsedApplied ? '<span class="rinse-save">-' + stats.kcalSaved + ' kcal / -' + formatMacro(stats.fatSaved) + 'g 脂</span>' : '') +
             '</button>' +
           '</div>';
       }
 
-      return '<article class="dish-row' + (selected ? ' is-selected' : '') + '">' +
+      return '<article class="dish-row' + (selected ? ' is-selected' : '') + '" data-dish-row="' + safeDishId + '">' +
         '<div class="dish-main">' +
           '<div class="dish-info">' +
             '<div class="dish-title-line">' +
@@ -285,12 +302,13 @@
               customDelInline +
             '</div>' +
             '<div class="dish-meta">' +
-              '<span>' + escapeHtml(dish.unit) + '</span>' +
+              '<span>' + escapeHtml(displayUnit) + '</span>' +
               '<span>·</span>' +
               '<span class="meta-strong">' + displayKcal + ' kcal</span>' +
               '<span>·</span>' +
-              '<span>蛋白 ' + displayProt + 'g</span>' +
+              '<span>蛋白 ' + formatMacro(displayProt) + 'g</span>' +
               '<span>·</span>' +
+              totalPricePrefix +
               metaPriceHtml +
             '</div>' +
           '</div>' +
@@ -365,6 +383,47 @@
   // Sheet 1: Target settings
   var draftProfile = null;
 
+  function clearTargetError() {
+    var errEl = el('targetFormError');
+    if (errEl) {
+      errEl.hidden = true;
+      errEl.textContent = '';
+    }
+    ['weightInput', 'kcalTargetInput', 'protTargetInput', 'dayCountInput'].forEach(function (id) {
+      var input = el(id);
+      if (input) input.classList.remove('is-invalid');
+    });
+  }
+
+  function showTargetError(msg, invalidFieldId) {
+    clearTargetError();
+    var errEl = el('targetFormError');
+    if (errEl) {
+      errEl.textContent = msg;
+      errEl.hidden = false;
+    }
+    if (invalidFieldId && el(invalidFieldId)) {
+      el(invalidFieldId).classList.add('is-invalid');
+    }
+  }
+
+  function recalcDraftTargetsFromWeight() {
+    if (!draftProfile) return false;
+    var wRaw = String(el('weightInput').value || '').trim();
+    var wVal = Number(wRaw);
+    if (!wRaw || !isFinite(wVal) || wVal < 35 || wVal > 180) {
+      showTargetError('请输入有效体重（35–180 kg），再自动更新推荐目标', 'weightInput');
+      return false;
+    }
+    draftProfile.weight = wVal;
+    var rec = STORE.calcRecommendedTargets(draftProfile.gender, wVal, draftProfile.goal);
+    draftProfile.kcalTarget = rec.kcalTarget;
+    draftProfile.proteinTarget = rec.proteinTarget;
+    clearTargetError();
+    syncTargetSheetUI();
+    return true;
+  }
+
   function openTargetSheet() {
     var p = STORE.getState().profile;
     draftProfile = {
@@ -375,6 +434,7 @@
       proteinTarget: p.proteinTarget,
       dayCount: p.dayCount || 1
     };
+    clearTargetError();
     syncTargetSheetUI();
     openSheet('targetSheet');
   }
@@ -411,7 +471,7 @@
     var isToday = activeDate === STORE.getTodayKey();
     var dateShort = isToday ? '今日' : STORE.formatShortDate(activeDate).split(' ')[0];
 
-    el('traySheetTitle').textContent = dateShort + '托盘与常用餐';
+    el('traySheetTitle').textContent = dateShort + '托盘与常用整天搭配';
     el('clearTodayBtn').textContent = ui.confirmClearArmed
       ? '将删除' + (isToday ? '当日' : dateShort) + '记录且不计入统计，再点一次确认'
       : '清空' + dateShort + '记录';
@@ -419,8 +479,9 @@
 
     el('traySheetStats').innerHTML =
       '<div class="stat-pill"><span class="stat-k">热量</span><strong class="serif-num">' + formatNum(totals.kcal) + '</strong><span>kcal</span></div>' +
-      '<div class="stat-pill"><span class="stat-k">蛋白</span><strong class="serif-num accent-text">' + Math.round(totals.protein) + '</strong><span>g</span></div>' +
-      '<div class="stat-pill"><span class="stat-k">碳水</span><strong>' + Math.round(totals.carbs) + '</strong><span>g</span></div>' +
+      '<div class="stat-pill"><span class="stat-k">蛋白</span><strong class="serif-num accent-text">' + formatMacro(totals.protein) + '</strong><span>g</span></div>' +
+      '<div class="stat-pill"><span class="stat-k">碳水</span><strong>' + formatMacro(totals.carbs) + '</strong><span>g</span></div>' +
+      '<div class="stat-pill"><span class="stat-k">脂肪</span><strong>' + formatMacro(totals.fat) + '</strong><span>g</span></div>' +
       '<div class="stat-pill"><span class="stat-k">花销</span><strong>¥' + formatPrice(totals.cost) + '</strong></div>';
 
     var listHtml = '';
@@ -431,10 +492,14 @@
       var rows = mData.items.map(function (item) {
         var dish = item.stats.dish;
         var safePair = escapeHtml(m.id) + '|' + escapeHtml(item.entry.id);
+        var scaledUnit = STORE.formatScaledUnit(dish.unit, item.entry.qty);
+        var unitPriceHint = Number(item.entry.qty) !== 1
+          ? '（单价 ¥' + formatPrice(item.stats.unitPrice) + '）'
+          : '';
         return '<div class="tray-item-row">' +
           '<div class="tray-item-info">' +
-            '<span class="tray-item-name">' + escapeHtml(dish.name) + ' · ' + formatQty(item.entry.qty) + '份</span>' +
-            '<span class="tray-item-meta">' + item.stats.kcal + ' kcal · 蛋白 ' + item.stats.protein + 'g · ¥' + formatPrice(item.stats.cost) + '</span>' +
+            '<span class="tray-item-name">' + escapeHtml(dish.name) + ' · ' + escapeHtml(scaledUnit) + '</span>' +
+            '<span class="tray-item-meta">' + item.stats.kcal + ' kcal · 蛋白 ' + formatMacro(item.stats.protein) + 'g · 脂肪 ' + formatMacro(item.stats.fat) + 'g · 总价 ¥' + formatPrice(item.stats.cost) + unitPriceHint + '</span>' +
           '</div>' +
           '<div class="tray-item-ops">' +
             (dish.oily
@@ -451,7 +516,7 @@
       '</div>';
     });
 
-    el('traySheetList').innerHTML = listHtml || '<div class="empty-tray-sheet">托盘还是空的，先去点几道菜或直接套用下方模板</div>';
+    el('traySheetList').innerHTML = listHtml || '<div class="empty-tray-sheet">托盘还是空的，先去点几道菜或直接套用下方整天模板</div>';
     el('reuseFromSheetBtn').disabled = !STORE.hasLastMeals();
 
     // Render saved + built-in presets
@@ -459,10 +524,11 @@
     state.templates.forEach(function (tpl) {
       var safeTplId = escapeHtml(tpl.id);
       var isArmed = ui.confirmDelTplId === tpl.id;
+      var tplStats = STORE.calcTotalsForMeals(tpl.meals);
       tplHtml += '<div class="tpl-card">' +
         '<div class="tpl-info">' +
           '<div class="tpl-name">' + escapeHtml(tpl.name) + '</div>' +
-          '<div class="tpl-desc">个人收藏搭配</div>' +
+          '<div class="tpl-desc">个人收藏整天搭配 · ' + tplStats.count + ' 道菜 · ' + formatNum(tplStats.kcal) + ' kcal</div>' +
         '</div>' +
         '<div class="tpl-ops">' +
           '<button type="button" class="ghost-btn-sm" data-apply-user-tpl="' + safeTplId + '">套用</button>' +
@@ -553,6 +619,58 @@
   }
 
   function bindEvents() {
+    // Overwrite confirmation modal helpers
+    function closeOverwriteModal() {
+      pendingOverwriteAction = null;
+      el('confirmBackdrop').hidden = true;
+      el('overwriteConfirmModal').hidden = true;
+    }
+
+    function requestApplyFullDayMeals(sourceName, applyFn) {
+      var totals = STORE.calcTotals();
+      if (totals.count === 0) {
+        applyFn();
+        return;
+      }
+
+      var activeDate = STORE.getActiveDate();
+      var isToday = activeDate === STORE.getTodayKey();
+      var dateText = STORE.formatShortDate(activeDate) + (isToday ? '（今天）' : '');
+
+      var mealLinesHtml = '';
+      DATA.MEALS.forEach(function (m) {
+        var mData = totals.byMeal[m.id];
+        if (!mData || mData.items.length === 0) return;
+        var dishNames = mData.items.map(function (it) {
+          return escapeHtml(it.stats.dish.name) + ' ×' + formatQty(it.entry.qty);
+        }).join('、');
+        mealLinesHtml += '<div class="confirm-meal-line"><strong>' + escapeHtml(m.label) + '（' + mData.items.length + '道）</strong>：' + dishNames + '</div>';
+      });
+
+      el('overwriteSummaryBody').innerHTML =
+        '<div>即将套用「' + escapeHtml(sourceName) + '」，替换以下整天记录：</div>' +
+        '<div><strong>覆盖日期：</strong>' + escapeHtml(dateText) + '</div>' +
+        mealLinesHtml +
+        '<div>当前共 ' + totals.count + ' 道 · ' + formatNum(totals.kcal) + ' kcal · 蛋白 ' + formatMacro(totals.protein) + 'g</div>';
+
+      pendingOverwriteAction = applyFn;
+      el('confirmBackdrop').hidden = false;
+      el('overwriteConfirmModal').hidden = false;
+    }
+
+    el('cancelOverwriteBtn').addEventListener('click', closeOverwriteModal);
+    el('confirmBackdrop').addEventListener('click', closeOverwriteModal);
+    el('confirmOverwriteBtn').addEventListener('click', function () {
+      var action = pendingOverwriteAction;
+      closeOverwriteModal();
+      if (action) action();
+    });
+    global.document.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape' && !el('overwriteConfirmModal').hidden) {
+        closeOverwriteModal();
+      }
+    });
+
     // View switch (配餐 | 统计)
     el('viewSwitch').addEventListener('click', function (e) {
       var btn = e.target.closest('[data-view]');
@@ -560,6 +678,7 @@
       ui.activeView = btn.getAttribute('data-view');
       ui.stats.backupMsg = '';
       renderAll();
+      scrollToTop();
     });
 
     // Date navigation
@@ -784,6 +903,7 @@
       ui.showAllForMeal = false;
       ui.editingPriceDishId = null;
       renderAll();
+      scrollToTop();
     });
 
     // Category chips
@@ -793,6 +913,7 @@
       ui.activeCategory = btn.getAttribute('data-cat');
       renderCategoryChips();
       renderDishList();
+      scrollToTop();
     });
 
     // Search
@@ -813,15 +934,19 @@
 
     // Empty tray quick actions
     el('reuseLastBtn').addEventListener('click', function () {
-      if (STORE.applyLastMeals()) renderAll();
+      requestApplyFullDayMeals('上次整天配餐', function () {
+        if (STORE.applyLastMeals()) renderAll();
+      });
     });
 
     el('loadPresetBtn').addEventListener('click', function () {
       var preset = DATA.BUILT_IN_PRESETS[0];
       if (preset) {
-        STORE.applyMealsObject(preset.meals);
-        ui.activeMeal = 'lunch';
-        renderAll();
+        requestApplyFullDayMeals(preset.name, function () {
+          STORE.applyMealsObject(preset.meals);
+          ui.activeMeal = 'lunch';
+          renderAll();
+        });
       }
     });
 
@@ -838,9 +963,21 @@
       if (stepBtn) {
         var dishId = stepBtn.getAttribute('data-dish');
         var delta = Number(stepBtn.getAttribute('data-step'));
+        var rowEl = stepBtn.closest('[data-dish-row]');
+        var prevTop = rowEl ? rowEl.getBoundingClientRect().top : null;
         STORE.stepDishQty(ui.activeMeal, dishId, delta);
         ui.editingPriceDishId = null;
         renderAll();
+        if (prevTop !== null) {
+          var newRow = el('dishList').querySelector('[data-dish-row="' + dishId + '"]');
+          if (newRow) {
+            var newTop = newRow.getBoundingClientRect().top;
+            var diff = newTop - prevTop;
+            if (Math.abs(diff) > 1 && global.scrollBy) {
+              global.scrollBy(0, diff);
+            }
+          }
+        }
         return;
       }
 
@@ -921,34 +1058,76 @@
       var btn = e.target.closest('[data-gender]');
       if (!btn || !draftProfile) return;
       draftProfile.gender = btn.getAttribute('data-gender');
-      syncTargetSheetUI();
+      if (!recalcDraftTargetsFromWeight()) {
+        syncTargetSheetUI();
+      }
     });
 
     el('goalSegment').addEventListener('click', function (e) {
       var btn = e.target.closest('[data-goal]');
       if (!btn || !draftProfile) return;
       draftProfile.goal = btn.getAttribute('data-goal');
-      syncTargetSheetUI();
+      if (!recalcDraftTargetsFromWeight()) {
+        syncTargetSheetUI();
+      }
+    });
+
+    ['weightInput', 'kcalTargetInput', 'protTargetInput', 'dayCountInput'].forEach(function (id) {
+      var inp = el(id);
+      if (inp) {
+        inp.addEventListener('input', function () {
+          clearTargetError();
+        });
+      }
     });
 
     el('applyRecommendBtn').addEventListener('click', function () {
-      if (!draftProfile) return;
-      draftProfile.weight = Number(el('weightInput').value) || 70;
-      var rec = STORE.calcRecommendedTargets(draftProfile.gender, draftProfile.weight, draftProfile.goal);
-      draftProfile.kcalTarget = rec.kcalTarget;
-      draftProfile.proteinTarget = rec.proteinTarget;
-      syncTargetSheetUI();
+      recalcDraftTargetsFromWeight();
     });
 
     el('saveTargetBtn').addEventListener('click', function () {
       if (!draftProfile) return;
+
+      var wRaw = String(el('weightInput').value || '').trim();
+      var wNum = Number(wRaw);
+      if (!wRaw || !isFinite(wNum) || wNum < 35 || wNum > 180) {
+        showTargetError('体重请输入 35–180 kg 之间的数值', 'weightInput');
+        el('weightInput').focus();
+        return;
+      }
+
+      var kRaw = String(el('kcalTargetInput').value || '').trim();
+      var kNum = Number(kRaw);
+      if (!kRaw || !isFinite(kNum) || kNum < 1000 || kNum > 5000) {
+        showTargetError('每日热量目标请输入 1000–5000 kcal 之间的数值', 'kcalTargetInput');
+        el('kcalTargetInput').focus();
+        return;
+      }
+
+      var pRaw = String(el('protTargetInput').value || '').trim();
+      var pNum = Number(pRaw);
+      if (!pRaw || !isFinite(pNum) || pNum < 30 || pNum > 300) {
+        showTargetError('每日蛋白目标请输入 30–300 g 之间的数值', 'protTargetInput');
+        el('protTargetInput').focus();
+        return;
+      }
+
+      var dRaw = String(el('dayCountInput').value || '').trim();
+      var dNum = Number(dRaw);
+      if (!dRaw || !isFinite(dNum) || !Number.isInteger(dNum) || dNum < 1 || dNum > 999) {
+        showTargetError('打卡天数编号请输入 1–999 之间的整数', 'dayCountInput');
+        el('dayCountInput').focus();
+        return;
+      }
+
+      clearTargetError();
       STORE.updateProfile({
         gender: draftProfile.gender,
-        weight: Math.max(35, Math.min(180, Number(el('weightInput').value) || 70)),
+        weight: Math.round(wNum * 10) / 10,
         goal: draftProfile.goal,
-        kcalTarget: Math.max(1000, Math.min(5000, Math.round(Number(el('kcalTargetInput').value) || 1750))),
-        proteinTarget: Math.max(30, Math.min(300, Math.round(Number(el('protTargetInput').value) || 125))),
-        dayCount: Math.max(1, Math.round(Number(el('dayCountInput').value) || 1))
+        kcalTarget: Math.round(kNum),
+        proteinTarget: Math.round(pNum),
+        dayCount: dNum
       });
       closeAllSheets(false);
       renderAll();
@@ -989,10 +1168,13 @@
     });
 
     el('reuseFromSheetBtn').addEventListener('click', function () {
-      if (STORE.applyLastMeals()) {
-        renderTraySheet();
-        renderAll();
-      }
+      requestApplyFullDayMeals('上次整天配餐', function () {
+        if (STORE.applyLastMeals()) {
+          renderTraySheet();
+          closeAllSheets(false);
+          renderAll();
+        }
+      });
     });
 
     el('clearTodayBtn').addEventListener('click', function () {
@@ -1020,9 +1202,13 @@
         var list = STORE.getState().templates;
         for (var i = 0; i < list.length; i++) {
           if (list[i].id === tplId) {
-            STORE.applyMealsObject(list[i].meals);
-            closeAllSheets(false);
-            renderAll();
+            (function (tpl) {
+              requestApplyFullDayMeals(tpl.name, function () {
+                STORE.applyMealsObject(tpl.meals);
+                closeAllSheets(false);
+                renderAll();
+              });
+            })(list[i]);
             break;
           }
         }
@@ -1054,9 +1240,13 @@
         var bId = builtApply.getAttribute('data-apply-builtin');
         for (var j = 0; j < DATA.BUILT_IN_PRESETS.length; j++) {
           if (DATA.BUILT_IN_PRESETS[j].id === bId) {
-            STORE.applyMealsObject(DATA.BUILT_IN_PRESETS[j].meals);
-            closeAllSheets(false);
-            renderAll();
+            (function (preset) {
+              requestApplyFullDayMeals(preset.name, function () {
+                STORE.applyMealsObject(preset.meals);
+                closeAllSheets(false);
+                renderAll();
+              });
+            })(DATA.BUILT_IN_PRESETS[j]);
             break;
           }
         }
