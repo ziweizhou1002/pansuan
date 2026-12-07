@@ -1,0 +1,326 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>盘算 PANSUAN · 食堂减脂餐搭配器</title>
+  <link rel="icon" type="image/svg+xml" href="favicon.svg">
+  <link rel="stylesheet" href="styles.css">
+  <script src="data.js" defer></script>
+  <script src="store.js" defer></script>
+  <script src="card.js" defer></script>
+  <script src="stats.js" defer></script>
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <div class="app-shell">
+    <div class="storage-warn" id="storageWarn" hidden>当前浏览器无法写入本地存储（如无痕模式），刷新后记录可能丢失</div>
+    <!-- Sticky Header -->
+    <header class="sticky-header">
+      <div class="brand-row">
+        <div class="brand-left">
+          <span class="brand-title">盘算</span>
+          <span class="brand-sub">PANSUAN</span>
+        </div>
+        <div class="view-switch" id="viewSwitch" role="tablist" aria-label="页面切换">
+          <button type="button" class="view-tab is-active" role="tab" aria-selected="true" data-view="planner">配餐</button>
+          <button type="button" class="view-tab" role="tab" aria-selected="false" data-view="stats">统计</button>
+        </div>
+      </div>
+
+      <div id="plannerHeaderArea">
+        <div class="date-nav-row">
+          <div class="date-nav">
+            <button type="button" class="date-step-btn" id="datePrevBtn" aria-label="前一天">‹</button>
+            <span class="date-nav-label" id="activeDateLabel">12.07 周一</span>
+            <button type="button" class="date-step-btn" id="dateNextBtn" aria-label="后一天" disabled>›</button>
+            <button type="button" class="back-today-btn" id="backTodayBtn" hidden>回今天</button>
+          </div>
+          <button type="button" class="ghost-pill-btn" id="openTargetBtn" aria-label="设置每日目标">
+            <span id="headerGoalSummary">目标 1750</span>
+            <span class="btn-sep">·</span>
+            <span>调整</span>
+          </button>
+        </div>
+
+        <div class="metrics-grid">
+          <div class="metric-block">
+            <div class="metric-head">
+              <span class="metric-label">热量</span>
+              <span class="metric-nums">
+                <strong class="serif-num" id="kcalCurrent">0</strong>
+                <span class="metric-target" id="kcalTargetText">/ 1,750 kcal</span>
+              </span>
+            </div>
+            <div class="progress-track">
+              <div class="progress-fill progress-kcal" id="kcalBar" style="width: 0%"></div>
+            </div>
+          </div>
+
+          <div class="metric-block">
+            <div class="metric-head">
+              <span class="metric-label">蛋白</span>
+              <span class="metric-nums">
+                <strong class="serif-num accent-text" id="protCurrent">0</strong>
+                <span class="metric-target" id="protTargetText">/ 125 g</span>
+              </span>
+            </div>
+            <div class="progress-track">
+              <div class="progress-fill progress-prot" id="protBar" style="width: 0%"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Segmented Meal Control -->
+        <nav class="meal-segmented" id="mealSegmented" aria-label="餐次切换"></nav>
+      </div>
+    </header>
+
+    <!-- Planner Main Content -->
+    <main class="main-content" id="plannerView">
+      <!-- Search & Category Chips -->
+      <section class="filter-section">
+        <div class="search-wrap">
+          <input
+            type="search"
+            id="searchInput"
+            class="search-input"
+            placeholder="搜菜名，如 鸡胸、巴沙鱼、紫米饭..."
+            autocomplete="off"
+          >
+          <button type="button" class="search-clear" id="clearSearchBtn" hidden aria-label="清空搜索">清除</button>
+        </div>
+        <div class="category-chips" id="categoryChips" role="tablist" aria-label="菜品分类"></div>
+      </section>
+
+      <!-- Empty State / Quick Start Banner -->
+      <section class="empty-tray-card" id="emptyTrayCard" hidden>
+        <div class="empty-tray-title" id="emptyTrayTitle">今天还没夹菜</div>
+        <p class="empty-tray-desc" id="emptyTrayDesc">直接点选下方菜品，或一键套用已有搭配</p>
+        <div class="empty-tray-actions">
+          <button type="button" class="ghost-btn" id="reuseLastBtn" hidden>复用上次配餐</button>
+          <button type="button" class="ghost-btn" id="loadPresetBtn">载入参考餐（88g 蛋白主力餐）</button>
+        </div>
+      </section>
+
+      <!-- Dish List -->
+      <section class="dish-list" id="dishList" aria-label="食堂菜品列表"></section>
+
+      <footer class="app-footnote">
+        <span>营养数值为食堂熟重估算，仅供参考</span>
+      </footer>
+    </main>
+
+    <!-- Stats Main Content -->
+    <main class="stats-content" id="statsView" hidden></main>
+
+    <!-- Bottom Fixed Dock -->
+    <div class="bottom-dock" id="bottomDock">
+      <!-- Collapsible Protein Advice Bar -->
+      <div class="advice-bar" id="adviceBar" hidden>
+        <button type="button" class="advice-toggle" id="adviceToggleBtn" aria-expanded="true">
+          <span class="advice-dot" id="adviceDot"></span>
+          <span class="advice-text" id="adviceText"></span>
+          <span class="advice-chevron" id="adviceChevron">收起</span>
+        </button>
+      </div>
+
+      <!-- Fixed Tray Bar -->
+      <div class="tray-bar">
+        <button type="button" class="tray-summary-btn" id="openTrayBtn">
+          <span class="tray-summary-main" id="traySummaryMain">0 道 · 0 kcal</span>
+          <span class="tray-summary-sub" id="traySummarySub">点击查看托盘与常用餐</span>
+        </button>
+        <div class="tray-actions">
+          <button type="button" class="secondary-btn" id="openAddDishBtn">+ 加菜</button>
+          <button type="button" class="primary-btn" id="openCardBtn">生成打卡图</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Backdrop -->
+  <div class="sheet-backdrop" id="sheetBackdrop" hidden></div>
+
+  <!-- Sheet 1: Target Settings -->
+  <section class="bottom-sheet" id="targetSheet" role="dialog" aria-modal="true" aria-labelledby="targetSheetTitle" hidden>
+    <div class="sheet-handle"></div>
+    <div class="sheet-header">
+      <h2 class="sheet-title" id="targetSheetTitle">每日目标设置</h2>
+      <button type="button" class="sheet-close" data-close-sheet="targetSheet">关闭</button>
+    </div>
+    <div class="sheet-body">
+      <div class="form-row-2">
+        <div class="field-group">
+          <label class="field-label">性别</label>
+          <div class="segmented-inline" id="genderSegment">
+            <button type="button" class="seg-opt" data-gender="male">男生</button>
+            <button type="button" class="seg-opt" data-gender="female">女生</button>
+          </div>
+        </div>
+        <div class="field-group">
+          <label class="field-label" for="weightInput">体重 (kg)</label>
+          <input type="number" id="weightInput" class="text-input" min="35" max="180" step="0.5">
+        </div>
+      </div>
+
+      <div class="field-group">
+        <label class="field-label">当前目标</label>
+        <div class="segmented-inline" id="goalSegment">
+          <button type="button" class="seg-opt" data-goal="cut">减脂</button>
+          <button type="button" class="seg-opt" data-goal="maintain">维持</button>
+          <button type="button" class="seg-opt" data-goal="bulk">增肌</button>
+        </div>
+      </div>
+
+      <div class="recommend-row">
+        <span class="recommend-hint" id="recommendHint">蛋白按减脂 1.6–2.0g/kg 体重估算</span>
+        <button type="button" class="ghost-btn-sm" id="applyRecommendBtn">按体重推荐</button>
+      </div>
+
+      <div class="form-row-2">
+        <div class="field-group">
+          <label class="field-label" for="kcalTargetInput">每日热量目标 (kcal)</label>
+          <input type="number" id="kcalTargetInput" class="text-input" min="1000" max="5000" step="50">
+        </div>
+        <div class="field-group">
+          <label class="field-label" for="protTargetInput">每日蛋白目标 (g)</label>
+          <input type="number" id="protTargetInput" class="text-input" min="30" max="300" step="5">
+        </div>
+      </div>
+
+      <div class="field-group">
+        <label class="field-label" for="dayCountInput">打卡天数编号（显示在卡片右上角 DAY）</label>
+        <input type="number" id="dayCountInput" class="text-input" min="1" max="999" step="1">
+      </div>
+
+      <button type="button" class="primary-btn full-btn" id="saveTargetBtn">保存目标</button>
+    </div>
+  </section>
+
+  <!-- Sheet 2: Tray Details & Templates -->
+  <section class="bottom-sheet" id="traySheet" role="dialog" aria-modal="true" aria-labelledby="traySheetTitle" hidden>
+    <div class="sheet-handle"></div>
+    <div class="sheet-header">
+      <h2 class="sheet-title" id="traySheetTitle">今日托盘与常用餐</h2>
+      <button type="button" class="sheet-close" data-close-sheet="traySheet">关闭</button>
+    </div>
+    <div class="sheet-body">
+      <div class="tray-sheet-stats" id="traySheetStats"></div>
+
+      <div id="traySheetList" class="tray-sheet-list"></div>
+
+      <div class="tray-sheet-tools">
+        <div class="save-tpl-row">
+          <input type="text" id="templateNameInput" class="text-input" placeholder="给当前搭配起个名，如 减脂周常">
+          <button type="button" class="secondary-btn" id="saveTemplateBtn">存为常用</button>
+        </div>
+        <div class="tray-danger-row">
+          <button type="button" class="ghost-btn" id="reuseFromSheetBtn">复用上次配餐</button>
+          <button type="button" class="ghost-danger-btn" id="clearTodayBtn">清空今日记录</button>
+        </div>
+      </div>
+
+      <div class="templates-block">
+        <div class="section-subhead">常用搭配与模板</div>
+        <div id="templatesList" class="templates-list"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Sheet 3: Quick Add Custom Dish -->
+  <section class="bottom-sheet" id="addDishSheet" role="dialog" aria-modal="true" aria-labelledby="addDishSheetTitle" hidden>
+    <div class="sheet-handle"></div>
+    <div class="sheet-header">
+      <h2 class="sheet-title" id="addDishSheetTitle">临时加一道菜</h2>
+      <button type="button" class="sheet-close" data-close-sheet="addDishSheet">关闭</button>
+    </div>
+    <div class="sheet-body">
+      <div class="field-group">
+        <label class="field-label" for="customNameInput">菜名</label>
+        <input type="text" id="customNameInput" class="text-input" placeholder="如：黑椒鸡排、干煸豆角、食堂拌面">
+      </div>
+
+      <div class="field-group">
+        <label class="field-label">快捷估算模板（点选后自动填入，可再改）</label>
+        <div class="quick-chips" id="quickCategoryChips"></div>
+      </div>
+
+      <div class="form-row-2">
+        <div class="field-group">
+          <label class="field-label" for="customUnitInput">份量描述</label>
+          <input type="text" id="customUnitInput" class="text-input" value="1份">
+        </div>
+        <div class="field-group">
+          <label class="field-label" for="customPriceInput">参考价格 (元)</label>
+          <input type="number" id="customPriceInput" class="text-input" min="0" max="200" step="0.5" value="5">
+        </div>
+      </div>
+
+      <div class="form-row-2">
+        <div class="field-group">
+          <label class="field-label" for="customKcalInput">热量 (kcal)</label>
+          <input type="number" id="customKcalInput" class="text-input" min="0" max="3000" step="5" value="180">
+        </div>
+        <div class="field-group">
+          <label class="field-label" for="customProtInput">蛋白质 (g)</label>
+          <input type="number" id="customProtInput" class="text-input" min="0" max="200" step="0.5" value="12">
+        </div>
+      </div>
+
+      <div class="form-row-2">
+        <div class="field-group">
+          <label class="field-label" for="customCarbsInput">碳水 (g)</label>
+          <input type="number" id="customCarbsInput" class="text-input" min="0" max="300" step="0.5" value="10">
+        </div>
+        <div class="field-group">
+          <label class="field-label" for="customFatInput">脂肪 (g)</label>
+          <input type="number" id="customFatInput" class="text-input" min="0" max="200" step="0.5" value="9">
+        </div>
+      </div>
+
+      <label class="checkbox-row">
+        <input type="checkbox" id="customOilyInput" checked>
+        <span>含炒制油脂（选中后支持“过水控油”开关）</span>
+      </label>
+
+      <button type="button" class="primary-btn full-btn" id="confirmAddDishBtn">加入当前餐次</button>
+    </div>
+  </section>
+
+  <!-- Sheet 4: 3:4 Receipt Card Preview & Export -->
+  <section class="bottom-sheet sheet-tall" id="cardSheet" role="dialog" aria-modal="true" aria-labelledby="cardSheetTitle" hidden>
+    <div class="sheet-handle"></div>
+    <div class="sheet-header">
+      <h2 class="sheet-title" id="cardSheetTitle">今日打卡小票 (3:4)</h2>
+      <button type="button" class="sheet-close" data-close-sheet="cardSheet">关闭</button>
+    </div>
+    <div class="sheet-body">
+      <div class="card-controls">
+        <div class="theme-pills" id="cardThemePills">
+          <button type="button" class="theme-pill" data-theme="paper">纸白</button>
+          <button type="button" class="theme-pill" data-theme="oat">燕麦</button>
+          <button type="button" class="theme-pill" data-theme="ink">墨夜</button>
+        </div>
+        <label class="inline-switch">
+          <input type="checkbox" id="showCostCheckbox" checked>
+          <span>显示花销</span>
+        </label>
+      </div>
+
+      <div class="card-preview-box">
+        <img id="receiptPreviewImg" class="receipt-preview-img" alt="今日食堂配餐小票预览">
+      </div>
+
+      <p class="save-tip">长按上方图片可直接保存（微信 / 小红书内置浏览器适用）</p>
+
+      <div class="card-footer-edit">
+        <label class="field-label" for="siteUrlInput">底部水印网址</label>
+        <input type="text" id="siteUrlInput" class="text-input" value="ziweizhou1002.github.io/pansuan">
+      </div>
+
+      <button type="button" class="primary-btn full-btn" id="downloadCardBtn">下载高清原图 (1242×1656)</button>
+    </div>
+  </section>
+</body>
+</html>
